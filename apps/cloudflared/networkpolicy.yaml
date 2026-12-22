@@ -1,0 +1,56 @@
+# cloudflared はインターネットからの入口なので、侵害時に LAN / クラスタ内へ横展開できないよう
+# 通信先を「DNS」「external-gateway の Envoy」「Cloudflare edge」のみに制限する。
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloudflared
+  namespace: cloudflared
+spec:
+  podSelector:
+    matchLabels:
+      app: cloudflared
+  policyTypes:
+  - Ingress
+  - Egress
+  # 受信は不要（metrics を使う場合はここに追加）
+  ingress: []
+  egress:
+  # DNS
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+  # 転送先: external-gateway の Envoy のみ（DNAT 後の Pod 側ポート）
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: envoy-gateway-system
+      podSelector:
+        matchLabels:
+          gateway.envoyproxy.io/owning-gateway-name: external-gateway
+    ports:
+    - protocol: TCP
+      port: 10080
+  # Cloudflare edge（トンネル: 7844 QUIC/HTTP2、API: 443）。プライベート宛ては除外
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+    ports:
+    - protocol: UDP
+      port: 7844
+    - protocol: TCP
+      port: 7844
+    - protocol: TCP
+      port: 443
