@@ -21,5 +21,5 @@ spec:
     type: Kubernetes
     kubernetes:
       envoyService:
-        annotations:
-          metallb.universe.tf/address-pool: external-pool
+        # LAN には公開しない。Cloudflare Tunnel（cloudflared）からクラスタ内の Service 名で受ける
+        type: ClusterIP
